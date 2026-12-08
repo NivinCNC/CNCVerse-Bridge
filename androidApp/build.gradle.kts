@@ -36,6 +36,16 @@ kotlin {
                 implementation(compose.material3)
                 implementation(compose.ui)
                 implementation(compose.foundation)
+                // Extensions now ship Compose settings screens built against the CloudStream
+                // pre-release's Compose (CMP 1.12). The CMP 1.8 defaults (ui 1.8, material3 1.3.2)
+                // lack methods they call (StreamPlay v741+: darkColorScheme with 48 colours,
+                // ComposeUiNode.applyOnDeactivatedNodeAssertion) and the dialog dies grey.
+                // androidx Compose 1.10 / Material3 1.4 is the oldest with all of it (minSdk 23;
+                // 1.12 would need AGP 9.1). Newer androidx Compose runs our 1.8-compiled UI fine.
+                implementation("androidx.compose.runtime:runtime:1.10.0")
+                implementation("androidx.compose.ui:ui:1.10.0")
+                implementation("androidx.compose.foundation:foundation:1.10.0")
+                implementation("androidx.compose.material3:material3:1.4.0")
             }
         }
     }
@@ -56,7 +66,7 @@ android {
 
     defaultConfig {
         applicationId = "com.cncverse.stremiobridge"
-        minSdk = 21
+        minSdk = 23
         targetSdk = 35
         versionCode = versionProps.getProperty("android.versionCode", "1").toInt()
         versionName = versionProps.getProperty("android.versionName", "0.0.22")
