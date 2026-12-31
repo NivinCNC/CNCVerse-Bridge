@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.net.NetworkInterface
 import java.net.Inet4Address
 import com.cncverse.stremiobridge.repo.PluginInstaller
@@ -42,12 +43,55 @@ import com.cncverse.stremiobridge.tunnel.CloudflaredManager
 private const val DEFAULT_PORT = 8080
 private val CACHE_DIR: String = PlatformPaths.cacheDir.absolutePath
 
-fun main() {
+fun main(args: Array<String>) {
     // Extensions' prints can no longer block or deadlock the bridge. After a first log line,
     // so the log writer has already kept the real stdout for a console run.
     ServerState.info("CNCVerse Bridge starting…")
     LockFreeConsole.install()
-    bridgeApp()
+    if ("--headless" in args || System.getenv("CNC_HEADLESS") == "1") {
+        headlessMain()
+    } else {
+        bridgeApp()
+    }
+}
+
+/**
+ * UI-less server mode: `--headless` (or `CNC_HEADLESS=1`).
+ *
+ * Does the same runtime wiring [bridgeApp] does — plugin loader, cache dir,
+ * background scope — then starts the server via [BridgeRuntime.startBridge]
+ * and parks. No Compose window is created, so there is no render loop to
+ * keep a core busy on a display nobody is looking at (the usual way to run
+ * this headlessly is Xvfb + a synthetic click on "Start Server", which
+ * leaves the GUI repainting forever). State lives in the usual
+ * `~/.cncverse_bridge` cache dir, so a headless install reuses the same
+ * plugins and settings as a GUI one.
+ */
+private fun headlessMain() {
+    Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+        ServerState.error("Uncaught exception on ${thread.name}: ${e.stackTraceToString().take(800)}")
+    }
+
+    BridgeRuntime.headlessMode = true
+    GlobalPluginManager.loader = PluginLoader()
+    BridgeRuntime.cacheDir = CACHE_DIR
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    BridgeRuntime.appScope = scope
+
+    Runtime.getRuntime().addShutdownHook(Thread {
+        runCatching { BridgeRuntime.stopBridge() }
+    })
+
+    scope.launch(Dispatchers.IO) {
+        runCatching { BridgeRuntime.startBridge(DEFAULT_PORT) }
+            .onFailure { e ->
+                ServerState.error("Fatal: ${e.message}")
+                ServerState.updateStatus(ServerStatus.Error(e.message ?: "Unknown"))
+            }
+    }
+
+    // Keep the process alive; the server and its background jobs run on `scope`.
+    CountDownLatch(1).await()
 }
 
 private fun bridgeApp() = application {

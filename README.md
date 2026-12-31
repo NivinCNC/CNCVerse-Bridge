@@ -47,6 +47,16 @@ Go to the **[Releases](../../releases)** page to download:
 3. **Same-Device Streaming:** If you run Stremio on the same computer, you can click the **Add to Stremio** button or manually add `http://127.0.0.1:8080/manifest.json` in Stremio.
 4. **Local Network Streaming:** You can also use the Desktop app to host the bridge for other devices on your Wi-Fi network. Simply use the local IP address shown in the app (e.g., `http://192.168.1.100:8080/manifest.json`) on your TV or phone.
 
+### Headless mode (server / systemd)
+
+The desktop binary can run without a window — no Xvfb, no synthetic clicks:
+
+```sh
+CNCVerse Bridge --headless        # or: CNC_HEADLESS=1 CNCVerse Bridge
+```
+
+It does the same runtime wiring as the GUI (plugin loader, cache dir, background scope), starts the server via `BridgeRuntime.startBridge`, and parks. Plugins, repos, and settings live in the usual `~/.cncverse_bridge` cache dir, so a headless install reuses the same state as a GUI one. A fresh install with no `installed_plugins.json` downloads everything the configured repos offer. Useful under systemd, Docker, or any display-less host where the GUI version would otherwise idle-repaint a virtual display.
+
 ### ⚠️ Desktop Limitations
 
 Currently, the Desktop version lacks full **WebView support**. This means:
